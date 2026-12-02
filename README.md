@@ -1,63 +1,29 @@
-# date-engineering-pyspark-assignment
-# PySpark Wine Quality Pipeline (Databricks)
+# PySpark Wine Quality Pipeline
 
-## Project Overview
+## Summary
+Built a distributed data processing and analytics workflow in Databricks using PySpark, Spark SQL, and Delta tables. The project scales red and white wine quality datasets to approximately 1 GB through controlled duplication and examines Spark execution and optimization behavior.
 
-This project implements a PySpark data processing pipeline on Databricks using the red and white wine quality datasets. The goal is to simulate large-scale processing (~1GB via controlled duplication), apply transformations and SQL analytics, and demonstrate key Spark concepts: lazy evaluation, optimizations, and distributed execution.
+## Data and methodology
+The source CSVs are Databricks sample datasets under `/databricks-datasets/wine-quality/`. The notebook reads both datasets, adds a wine-type column, combines them, and expands the data using a cross join with a range DataFrame.
 
-## Dataset
+The pipeline filters invalid or missing values, derives a high-quality indicator (quality ≥ 7) and an alcohol-to-residual-sugar ratio, and computes grouped statistics by wine type and quality. It joins pre-aggregated red and white wine statistics and runs additional Spark SQL queries against a temporary view.
 
-- Source: Databricks sample data
-  - `/databricks-datasets/wine-quality/winequality-white.csv`
-  - `/databricks-datasets/wine-quality/winequality-red.csv`
-- The two CSVs are read with schema inference and tagged with a wine_type column.
-- The base data is scaled up using a cross join with a range() DataFrame to create a large combined dataset while preserving the original distributions.
+## Outputs
+The workflow writes managed Delta tables:
+- `student_db.wine_quality_summary`
+- `student_db.wine_quality_compare`
 
-## Pipeline Steps
+## Performance analysis
+The original experiment examined physical execution plans, column pruning, early filtering, partial aggregation, shuffle stages, and join behavior. Manual repartitioning reportedly increased runtime in this workload, so default partitioning was retained.
 
-1. **Load**
-   - Read both CSVs with header + inferred schema.
-   - Add wine_type column to distinguish red vs white.
-   - Union into a single wine dataset.
+## Findings and limitations
+The analysis compares quality distributions and relationships between alcohol content, residual sugar, and wine quality. Replication increases processing volume but does not introduce independent observations or new statistical information.
 
-2. **Transform**
-   - Filter out rows with invalid or missing values in key columns (e.g. quality, alcohol, residual sugar).
-   - Create derived columns:
-     - is_high_quality (binary label for quality >= 7)
-     - alcohol_sugar_ratio (alcohol vs residual sugar).
+## Repository structure and reproduction
+- `Data Engineering Assignment.ipynb`: complete notebook
+- `ScreenshotsForGrading/`: execution evidence
 
-3. **Aggregations & Join**
-   - quality_summary: group by wine_type and quality with:
-     - counts
-     - average alcohol
-     - average residual sugar
-     - average alcohol_sugar_ratio
-     - % high-quality wines
-   - quality_compare: aggregate red and white separately by quality and join on quality to compare
-     - white_avg_alcohol, red_avg_alcohol
-     - white_count, red_count.
+Import the notebook into a Databricks workspace with access to the sample datasets and permission to create the destination tables.
 
-4. **SQL Queries**
-   - sql_summary_by_type: summary by wine_type using spark.sql on the temp view wine_large
-   - sql_high_segment`: high-quality, high-alcohol segment filtered and grouped via SQL.
-
-5. **Outputs**
-   - Results written as managed Delta tables:
-     - student_db.wine_quality_summary
-     - student_db.wine_quality_compare
-   - These can be queried with `spark.table or via SQL.
-
-## Performance Analysis (Summary)
-
-Spark applies filters and column pruning early in the pipeline: invalid / missing records are removed before groupBy operations, and only relevant columns flow into the aggregations. The physical plan for quality_summary shows a single scan of the large wine table followed by partial aggregations and a final reduce step, which minimizes data movement. The SQL queries on wine_large reuse this optimized layout, and the managed table writes are executed as efficient, distributed Parquet/Delta writes
-
-I used the Databricks Query Details view to inspect shuffles and stages. The main cost appears in the large aggregations and in the join used for quality_compare, but that join operates on pre-aggregated statistics (white_stats, red_stats), so the shuffled data is small. I also experimented with manual repartitionon the serverless cluster; in this workload it consistently increased runtime due to the extra shuffle, so I kept the default partitioning. Overall, the pipeline is optimized by filtering early, avoiding unnecessary repartitions, limiting columns in downstream steps, and writing compact aggregated outputs
-
-## Key Findings
-
-- white and red wines show different quality distributions; high quality scores are relatively rare but easier to inspect at scale after aggregation
-- higher quality wines in this dataset tend to be associated with higher average alcohol content and specific residual sugar ranges
-- comparing white_avg_alcohol vs red_avg_alcohol by quality level highlights how style and composition differ even at the same quality score
-
-## Screenshots
-- screenshots are 
+## Technologies
+PySpark, Spark SQL, Databricks, Delta Lake, distributed data processing.
